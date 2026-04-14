@@ -1,0 +1,82 @@
+services:
+  postgres:
+    image: timescale/timescaledb:latest-pg16   # Postgres 16 with Timescale extension preloaded
+    container_name: stock-postgres             # fixed name so `docker exec stock-postgres ...` works
+    restart: unless-stopped                    # auto-restart on crash, but not if you deliberately stop it
+    environment:
+      POSTGRES_USER: stock                     # superuser created on first boot
+      POSTGRES_PASSWORD: stock                 # password for that user (dev only)
+      POSTGRES_DB: stock                       # default database created on first boot
+    ports:
+      - "5439:5432"                            # host:container — remapped off 5432 due to host port conflict
+    volumes:
+      - pgdata:/var/lib/postgresql/data                       # named volume; DB state survives container recreation
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro        # SQL files here run once on first boot (applies 001_schema.sql)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stock -d stock"]     # probe command — exits 0 when DB accepts connections
+      interval: 5s                             # run probe every 5 seconds
+      timeout: 3s                              # each probe must finish within 3 seconds
+      retries: 20                              # mark unhealthy only after 20 consecutive failures
+
+  kafka:
+    image: confluentinc/cp-kafka:7.6.0         # Confluent Kafka image, KRaft-capable (no Zookeeper needed)
+    container_name: stock-kafka
+    restart: unless-stopped
+    ports:
+      - "29099:29099"                          # only the host listener is exposed; internal 9092/9093 stay in the compose network
+    environment:
+      KAFKA_NODE_ID: 1                                                 # unique ID of this broker in the cluster
+      KAFKA_PROCESS_ROLES: broker,controller                           # KRaft combined mode — one process is both data broker and metadata controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: "1@kafka:9093"                   # controller quorum is just this node, reachable at kafka:9093 on the compose net
+      KAFKA_LISTENERS: "PLAINTEXT://:9092,CONTROLLER://:9093,PLAINTEXT_HOST://:29099"   # three sockets the broker binds: in-cluster, KRaft metadata, host
+      KAFKA_ADVERTISED_LISTENERS: "PLAINTEXT://kafka:9092,PLAINTEXT_HOST://localhost:29099"  # what the broker tells clients to reconnect on — split for in-cluster vs host
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: "PLAINTEXT:PLAINTEXT,CONTROLLER:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT"  # no TLS/SASL — dev only
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT                      # which listener brokers use to talk to each other
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER                      # which listener carries the KRaft metadata quorum
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1                        # __consumer_offsets replication — must be 1 on a single-node cluster
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1                # __transaction_state replication — must be 1 on a single-node cluster
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1                           # minimum in-sync replicas for the transaction log
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"                          # topics are created on first produce (convenient for dev)
+      KAFKA_NUM_PARTITIONS: 3                                          # default partition count for auto-created topics
+      KAFKA_DEFAULT_REPLICATION_FACTOR: 1                              # default replication for new topics — capped at 1 (single broker)
+      KAFKA_MIN_INSYNC_REPLICAS: 1                                     # minimum in-sync replicas for acks=all writes
+      KAFKA_LOG_DIRS: /var/lib/kafka/data                              # on-disk location of segment files (mounted to the kafkadata volume)
+      CLUSTER_ID: "MkU3OEVBNTcwNTJENDM2Qk"                             # stable base64 UUID required by KRaft on first format; hardcoding avoids a format step
+    volumes:
+      - kafkadata:/var/lib/kafka/data          # persist Kafka logs across container recreation
+    healthcheck:
+      test: ["CMD-SHELL", "kafka-topics --bootstrap-server localhost:9092 --list >/dev/null 2>&1"]  # healthy once broker can serve metadata
+      interval: 10s                            # run probe every 10 seconds
+      timeout: 5s                              # each probe must finish within 5 seconds
+      retries: 20                              # 20 failures before marked unhealthy
+
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest       # Provectus web console for Kafka
+    container_name: stock-kafka-ui
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy             # wait for broker's healthcheck to pass before starting
+    ports:
+      - "8089:8080"                            # host:container — remapped off 8080 due to host port conflict
+    environment:
+      KAFKA_CLUSTERS_0_NAME: stock                       # display name of cluster #0 in the UI
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:9092      # broker address — uses the in-cluster listener via Docker DNS
+      DYNAMIC_CONFIG_ENABLED: "true"                     # lets you add/edit clusters from the UI at runtime
+
+  cloudbeaver:
+    image: dbeaver/cloudbeaver:latest          # web-based DB GUI (browser version of DBeaver)
+    container_name: stock-cloudbeaver
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy             # wait for Postgres to accept connections before starting
+    ports:
+      - "8978:8978"                            # web UI port; first visit prompts admin + connection setup
+    volumes:
+      - cloudbeaver:/opt/cloudbeaver/workspace # persists saved connections and admin credentials
+
+volumes:
+  pgdata:                                      # Postgres data — survives `compose down`, wiped only by `compose down -v`
+  kafkadata:                                   # Kafka log segments — same lifecycle
+  cloudbeaver:                                 # CloudBeaver workspace (admin user, saved connections)
