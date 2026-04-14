@@ -102,3 +102,6 @@ cb-result.png
 
 # --- Claude Code local state ---
 .claude/
+
+# --- Training artifacts (models, Optuna studies) ---
+artifacts/

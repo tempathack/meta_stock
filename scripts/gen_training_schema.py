@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""Regenerate docker/postgres/init/002_training_schema.sql.
+
+Mirrors ``scripts/gen_schema.py`` — run this once, and again whenever
+``services/training/schema.py`` changes. The generated file is committed so
+Postgres applies it on first container boot after the ingestion schema.
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from services.training.schema import (  # noqa: E402
+    TABLE_FEATURE_SCHEMAS,
+    TABLE_MODEL_PREDICTION_LOG,
+    TABLE_PREDICTIONS,
+    TABLE_TRAINED_MODELS,
+    TABLE_TRAINING_RUN_MODELS,
+    TABLE_TRAINING_RUNS,
+)
+
+OUT = ROOT / "docker" / "postgres" / "init" / "002_training_schema.sql"
+
+
+TRAINED_MODELS_DDL = f"""\
+CREATE TABLE IF NOT EXISTS {TABLE_TRAINED_MODELS} (
+  model_id            TEXT        PRIMARY KEY,
+  family              TEXT        NOT NULL,
+  variant             TEXT        NOT NULL,
+  ticker              TEXT        NOT NULL,
+  horizon             INTEGER     NOT NULL,
+  target_kind         TEXT        NOT NULL,
+  target_strategy     TEXT        NOT NULL,
+  price_column        TEXT        NOT NULL,
+  feature_schema_hash TEXT        NOT NULL,
+  artifact_uri        TEXT        NOT NULL,
+  artifact_backend    TEXT        NOT NULL,
+  optuna_study_name   TEXT        NOT NULL,
+  optuna_storage_url  TEXT        NOT NULL,
+  best_params         JSONB       NOT NULL,
+  metrics             JSONB       NOT NULL,
+  cv_folds            INTEGER     NOT NULL,
+  n_trials            INTEGER     NOT NULL,
+  train_start         DATE        NOT NULL,
+  train_end           DATE        NOT NULL,
+  holdout_start       DATE        NOT NULL,
+  holdout_end         DATE        NOT NULL,
+  trained_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  superseded_at       TIMESTAMPTZ,
+  CONSTRAINT uq_trained_models_natural
+    UNIQUE (family, variant, ticker, horizon, feature_schema_hash, train_end)
+);
+CREATE INDEX IF NOT EXISTS idx_trained_models_lookup
+  ON {TABLE_TRAINED_MODELS} (ticker, family, variant, horizon, trained_at DESC);
+"""
+
+
+TRAINING_RUNS_DDL = f"""\
+CREATE TABLE IF NOT EXISTS {TABLE_TRAINING_RUNS} (
+  run_id           TEXT        PRIMARY KEY,
+  started_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
+  finished_at      TIMESTAMPTZ,
+  status           TEXT        NOT NULL,
+  config_snapshot  JSONB       NOT NULL,
+  tickers          TEXT[]      NOT NULL,
+  families         TEXT[]      NOT NULL,
+  horizons         INTEGER[]   NOT NULL,
+  n_models_trained INTEGER     NOT NULL DEFAULT 0,
+  error            TEXT
+);
+CREATE INDEX IF NOT EXISTS idx_training_runs_started
+  ON {TABLE_TRAINING_RUNS} (started_at DESC);
+
+CREATE TABLE IF NOT EXISTS {TABLE_TRAINING_RUN_MODELS} (
+  run_id   TEXT NOT NULL REFERENCES {TABLE_TRAINING_RUNS}(run_id) ON DELETE CASCADE,
+  model_id TEXT NOT NULL REFERENCES {TABLE_TRAINED_MODELS}(model_id) ON DELETE CASCADE,
+  PRIMARY KEY (run_id, model_id)
+);
+"""
+
+
+PREDICTIONS_DDL = f"""\
+CREATE TABLE IF NOT EXISTS {TABLE_PREDICTIONS} (
+  model_id     TEXT        NOT NULL REFERENCES {TABLE_TRAINED_MODELS}(model_id) ON DELETE CASCADE,
+  ticker       TEXT        NOT NULL,
+  origin_ts    TIMESTAMPTZ NOT NULL,
+  target_ts    TIMESTAMPTZ NOT NULL,
+  horizon      INTEGER     NOT NULL,
+  y_pred       DOUBLE PRECISION NOT NULL,
+  y_true       DOUBLE PRECISION,
+  predicted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (model_id, ticker, origin_ts, horizon)
+);
+SELECT create_hypertable('{TABLE_PREDICTIONS}', 'origin_ts', if_not_exists => TRUE);
+CREATE INDEX IF NOT EXISTS idx_predictions_ticker_target
+  ON {TABLE_PREDICTIONS} (ticker, target_ts DESC);
+"""
+
+
+FEATURE_SCHEMAS_DDL = f"""\
+CREATE TABLE IF NOT EXISTS {TABLE_FEATURE_SCHEMAS} (
+  feature_schema_hash TEXT PRIMARY KEY,
+  columns             TEXT[] NOT NULL,
+  registered_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+"""
+
+
+PREDICTION_LOG_DDL = f"""\
+CREATE TABLE IF NOT EXISTS {TABLE_MODEL_PREDICTION_LOG} (
+  model_id     TEXT        NOT NULL REFERENCES {TABLE_TRAINED_MODELS}(model_id) ON DELETE CASCADE,
+  ticker       TEXT        NOT NULL,
+  horizon      INTEGER     NOT NULL,
+  step_index   INTEGER     NOT NULL,
+  origin_ts    TIMESTAMPTZ NOT NULL,
+  target_ts    TIMESTAMPTZ NOT NULL,
+  y_pred       DOUBLE PRECISION NOT NULL,
+  y_true       DOUBLE PRECISION,
+  residual     DOUBLE PRECISION GENERATED ALWAYS AS (y_true - y_pred) STORED,
+  logged_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (model_id, ticker, horizon, step_index)
+);
+CREATE INDEX IF NOT EXISTS idx_model_prediction_log_model
+  ON {TABLE_MODEL_PREDICTION_LOG} (model_id, horizon, step_index);
+CREATE INDEX IF NOT EXISTS idx_model_prediction_log_ticker
+  ON {TABLE_MODEL_PREDICTION_LOG} (ticker, target_ts DESC);
+"""
+
+
+def render() -> str:
+    parts: list[str] = [
+        "-- Generated by scripts/gen_training_schema.py. Do not edit by hand.",
+        "-- Source of truth: services/training/schema.py",
+        "",
+        TRAINED_MODELS_DDL,
+        TRAINING_RUNS_DDL,
+        PREDICTIONS_DDL,
+        FEATURE_SCHEMAS_DDL,
+        PREDICTION_LOG_DDL,
+    ]
+    return "\n".join(parts).rstrip() + "\n"
+
+
+def main() -> None:
+    OUT.parent.mkdir(parents=True, exist_ok=True)
+    OUT.write_text(render())
+    print(f"wrote {OUT} ({OUT.stat().st_size} bytes)")
+
+
+if __name__ == "__main__":
+    main()
