@@ -10,6 +10,7 @@ The API key is defaulted in settings per project direction; override with the
 
 from __future__ import annotations
 
+import time
 from datetime import date
 from typing import Any
 
@@ -68,12 +69,28 @@ class FredHistoricalIngestion(BaseIngestion[list[dict[str, Any]], list[dict[str,
         )
         records: list[dict[str, Any]] = []
         indicators: list[str] = self.config.indicators  # type: ignore[attr-defined]
+        skipped: list[str] = []
         for indicator in indicators:
-            series = self._fred.get_series(
-                indicator,
-                observation_start=start.isoformat(),
-                observation_end=end.isoformat(),
-            )
+            series = None
+            for attempt in range(3):
+                try:
+                    series = self._fred.get_series(
+                        indicator,
+                        observation_start=start.isoformat(),
+                        observation_end=end.isoformat(),
+                    )
+                    break
+                except Exception as exc:
+                    if attempt == 2:
+                        self.log.warning(
+                            "fred_series_skipped",
+                            extra={"indicator": indicator, "error": str(exc)},
+                        )
+                        skipped.append(indicator)
+                    else:
+                        time.sleep(1 + attempt)
+            if series is None:
+                continue
             for ts, value in series.items():
                 if pd.isna(value):
                     continue
@@ -84,6 +101,11 @@ class FredHistoricalIngestion(BaseIngestion[list[dict[str, Any]], list[dict[str,
                         "value": float(value),
                     }
                 )
+        if skipped:
+            self.log.warning(
+                "fred_skipped_summary",
+                extra={"skipped_count": len(skipped), "skipped": skipped},
+            )
         return records
 
     def ingest(self, payload: list[dict[str, Any]]) -> None:

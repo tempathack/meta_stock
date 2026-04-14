@@ -99,3 +99,6 @@ logs/
 # --- Playwright MCP debug artifacts ---
 .playwright-mcp/
 cb-result.png
+
+# --- Claude Code local state ---
+.claude/
