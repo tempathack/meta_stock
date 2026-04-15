@@ -138,7 +138,7 @@ services:
       /opt/flink/bin/flink run
       -m flink-jobmanager:8081
       -py /opt/job/services/flink_alerts/job.py
-      -pyclientexec /usr/bin/python3
+      -pyclientexec /opt/venv/bin/python3
     restart: "no"
 
   alerts-consumer:
