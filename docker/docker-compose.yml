@@ -77,7 +77,10 @@ services:
       - cloudbeaver:/opt/cloudbeaver/workspace # persists saved connections and admin credentials
 
   flink-jobmanager:
-    image: apache/flink:1.20-scala_2.12-java17
+    build:
+      context: ..
+      dockerfile: services/flink_alerts/Dockerfile
+    image: stock-flink:1.20
     container_name: stock-flink-jobmanager
     restart: unless-stopped
     depends_on:
@@ -96,7 +99,7 @@ services:
       - flink-state:/tmp/flink-checkpoints
 
   flink-taskmanager:
-    image: apache/flink:1.20-scala_2.12-java17
+    image: stock-flink:1.20
     container_name: stock-flink-taskmanager
     restart: unless-stopped
     depends_on:
@@ -114,9 +117,7 @@ services:
       - flink-state:/tmp/flink-checkpoints
 
   flink-alerts-job:
-    build:
-      context: ..
-      dockerfile: services/flink_alerts/Dockerfile
+    image: stock-flink:1.20
     container_name: stock-flink-alerts-job
     depends_on:
       flink-jobmanager:
