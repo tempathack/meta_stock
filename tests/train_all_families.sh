@@ -1,20 +1,30 @@
 #!/usr/bin/env bash
-# Train every registered model variant on two tickers.
+# Train every registered model variant on N tickers.
 #
 # Usage:
-#   tests/train_all_families.sh                # defaults to AAPL, MSFT
-#   tests/train_all_families.sh NVDA GOOGL     # override
+#   tests/train_all_families.sh                          # defaults to AAPL, MSFT
+#   tests/train_all_families.sh NVDA GOOGL               # 2 tickers
+#   tests/train_all_families.sh AAPL MSFT NVDA GOOGL AMZN  # 5 tickers
 
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 
-TICKER1="${1:-AAPL}"
-TICKER2="${2:-MSFT}"
+if [ "$#" -eq 0 ]; then
+  set -- AAPL MSFT
+fi
+
+TICKERS_JSON="["
+sep=""
+for t in "$@"; do
+  TICKERS_JSON+="${sep}\"${t}\""
+  sep=","
+done
+TICKERS_JSON+="]"
 
 export TRAINING_POSTGRES_DSN="${TRAINING_POSTGRES_DSN:-postgresql://stock:stock@localhost:5439/stock}"
-export TRAINING_TICKERS="[\"$TICKER1\",\"$TICKER2\"]"
+export TRAINING_TICKERS="$TICKERS_JSON"
 export TRAINING_LOOKBACK_DAYS=120
 export TRAINING_HORIZONS='[1,7]'
 export TRAINING_PRICE_COLUMN=adj_close
@@ -50,7 +60,7 @@ export TRAINING_PREDICTION_LOG_N=5
 export TRAINING_PREDICTION_LOG_ANCHOR=holdout_tail
 export LOG_LEVEL=INFO
 
-echo "=== training $TICKER1 + $TICKER2 across all registered families ==="
+echo "=== training $TICKERS_JSON across all registered families ==="
 python -m services.training.run list-families
 python -m services.training.run train
 
