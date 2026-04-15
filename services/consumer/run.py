@@ -1,4 +1,4 @@
-"""CLI entrypoint: ``python -m services.consumer.run {intraday|historical|fred}``."""
+"""CLI entrypoint: ``python -m services.consumer.run {intraday|historical|fred|alerts|scores}``."""
 
 from __future__ import annotations
 
@@ -7,15 +7,19 @@ import sys
 
 from services.common.logging import configure_json_logging
 from services.consumer import (
+    AlertsConsumer,
     FredObservationsConsumer,
     HistoricalBarsConsumer,
     IntradayBarsConsumer,
+    ScoresConsumer,
 )
 
 _KINDS = {
     "intraday": IntradayBarsConsumer,
     "historical": HistoricalBarsConsumer,
     "fred": FredObservationsConsumer,
+    "alerts": AlertsConsumer,
+    "scores": ScoresConsumer,
 }
 
 
