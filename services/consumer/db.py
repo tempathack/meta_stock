@@ -75,3 +75,43 @@ def upsert_fred(
     with conn.cursor() as cur:
         cur.executemany(_FRED_UPSERT, rows)
     return len(rows)
+
+
+_ALERTS_UPSERT = sql.SQL(
+    "INSERT INTO alerts (ticker, ts, rule, value, threshold, severity, context) "
+    "VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb) "
+    "ON CONFLICT (ticker, ts, rule) DO UPDATE SET "
+    "value=EXCLUDED.value, threshold=EXCLUDED.threshold, "
+    "severity=EXCLUDED.severity, context=EXCLUDED.context, created_at=now()"
+)
+
+_LATEST_SCORES_UPSERT = sql.SQL(
+    "INSERT INTO latest_scores (ticker, rule, ts, value, abs_value, context) "
+    "VALUES (%s, %s, %s, %s, %s, %s::jsonb) "
+    "ON CONFLICT (ticker, rule) DO UPDATE SET "
+    "ts=EXCLUDED.ts, value=EXCLUDED.value, abs_value=EXCLUDED.abs_value, "
+    "context=EXCLUDED.context, updated_at=now() "
+    "WHERE EXCLUDED.ts >= latest_scores.ts"
+)
+
+
+def upsert_alerts(
+    conn: psycopg.Connection,
+    rows: Sequence[tuple],
+) -> int:
+    if not rows:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(_ALERTS_UPSERT, rows)
+    return len(rows)
+
+
+def upsert_latest_scores(
+    conn: psycopg.Connection,
+    rows: Sequence[tuple],
+) -> int:
+    if not rows:
+        return 0
+    with conn.cursor() as cur:
+        cur.executemany(_LATEST_SCORES_UPSERT, rows)
+    return len(rows)

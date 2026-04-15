@@ -54,3 +54,23 @@ class FredConsumerConfig(ConsumerConfig):
     kafka_group_id: str = "fred-consumer"
 
     model_config = SettingsConfigDict(env_prefix="FRED_CONSUMER_", extra="ignore")
+
+
+class AlertsConsumerConfig(ConsumerConfig):
+    source_name: str = "alerts_consumer"
+    kafka_topic: str = "alerts.intraday"
+    kafka_group_id: str = "alerts-consumer"
+    batch_size: int = 200
+    idle_flush_sec: float = 2.0
+
+    model_config = SettingsConfigDict(env_prefix="ALERTS_CONSUMER_", extra="ignore")
+
+
+class ScoresConsumerConfig(ConsumerConfig):
+    source_name: str = "scores_consumer"
+    kafka_topic: str = "scores.intraday"
+    kafka_group_id: str = "scores-consumer"
+    batch_size: int = 500
+    idle_flush_sec: float = 0.5   # fast refresh for leaderboards
+
+    model_config = SettingsConfigDict(env_prefix="SCORES_CONSUMER_", extra="ignore")

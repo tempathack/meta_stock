@@ -76,7 +76,114 @@ services:
     volumes:
       - cloudbeaver:/opt/cloudbeaver/workspace # persists saved connections and admin credentials
 
+  flink-jobmanager:
+    build:
+      context: ..
+      dockerfile: services/flink_alerts/Dockerfile
+    image: stock-flink:1.20
+    container_name: stock-flink-jobmanager
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    command: jobmanager
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        state.backend: rocksdb
+        state.checkpoints.dir: file:///tmp/flink-checkpoints
+        execution.checkpointing.interval: 10s
+    volumes:
+      - flink-state:/tmp/flink-checkpoints
+
+  flink-taskmanager:
+    image: stock-flink:1.20
+    container_name: stock-flink-taskmanager
+    restart: unless-stopped
+    depends_on:
+      flink-jobmanager:
+        condition: service_started
+    command: taskmanager
+    scale: 1
+    environment:
+      FLINK_PROPERTIES: |
+        jobmanager.rpc.address: flink-jobmanager
+        taskmanager.numberOfTaskSlots: 4
+        state.backend: rocksdb
+        state.checkpoints.dir: file:///tmp/flink-checkpoints
+    volumes:
+      - flink-state:/tmp/flink-checkpoints
+
+  flink-alerts-job:
+    image: stock-flink:1.20
+    container_name: stock-flink-alerts-job
+    depends_on:
+      flink-jobmanager:
+        condition: service_started
+      flink-taskmanager:
+        condition: service_started
+    environment:
+      FLINK_ALERTS_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      FLINK_ALERTS_SOURCE_TOPIC: intraday-data
+      FLINK_ALERTS_ALERTS_SINK_TOPIC: alerts.intraday
+      FLINK_ALERTS_SCORES_SINK_TOPIC: scores.intraday
+      FLINK_ALERTS_CONSUMER_GROUP: flink-alerts
+      FLINK_ALERTS_PARALLELISM: "4"
+      FLINK_ALERTS_ROLLING_WINDOW_N: "30"
+      FLINK_ALERTS_Z_THRESHOLD: "3.0"
+      FLINK_ALERTS_VOLUME_SPIKE_K: "3.0"
+      FLINK_ALERTS_GAP_THRESHOLD_PCT: "0.02"
+    command: >
+      /opt/flink/bin/flink run
+      -m flink-jobmanager:8081
+      -py /opt/job/services/flink_alerts/job.py
+      -pyclientexec /opt/venv/bin/python3
+    restart: "no"
+
+  alerts-consumer:
+    image: python:3.11-slim
+    container_name: stock-alerts-consumer
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ..:/app:ro
+    environment:
+      ALERTS_CONSUMER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ALERTS_CONSUMER_POSTGRES_DSN: postgresql://stock:stock@postgres:5432/stock
+      LOG_LEVEL: INFO
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt &&
+               python -m services.consumer.run alerts"
+
+  scores-consumer:
+    image: python:3.11-slim
+    container_name: stock-scores-consumer
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ..:/app:ro
+    environment:
+      SCORES_CONSUMER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      SCORES_CONSUMER_POSTGRES_DSN: postgresql://stock:stock@postgres:5432/stock
+      LOG_LEVEL: INFO
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt &&
+               python -m services.consumer.run scores"
+
 volumes:
   pgdata:                                      # Postgres data — survives `compose down`, wiped only by `compose down -v`
   kafkadata:                                   # Kafka log segments — same lifecycle
   cloudbeaver:                                 # CloudBeaver workspace (admin user, saved connections)
+  flink-state:                                 # Flink RocksDB state backend + filesystem checkpoint storage
