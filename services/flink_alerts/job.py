@@ -14,7 +14,7 @@ from pyflink.datastream import StreamExecutionEnvironment
 
 from services.common.logging import configure_json_logging
 from services.flink_alerts.config import FlinkAlertsConfig
-from services.flink_alerts.detector import ALERTS_TAG, AnomalyDetector
+from services.flink_alerts.detector import KIND_ALERT, KIND_SCORE, AnomalyDetector
 from services.flink_alerts.sinks import build_alerts_sink, build_scores_sink
 from services.flink_alerts.sources import build_source
 
@@ -40,10 +40,22 @@ def main() -> None:
 
     source_stream = build_source(env, cfg)
     keyed = source_stream.key_by(_extract_ticker, key_type=Types.STRING())
-    processed = keyed.process(AnomalyDetector(cfg), output_type=Types.STRING())
+    tagged = keyed.process(
+        AnomalyDetector(cfg),
+        output_type=Types.TUPLE([Types.STRING(), Types.STRING()]),
+    )
 
-    processed.sink_to(build_scores_sink(cfg)).name("scores-sink")
-    processed.get_side_output(ALERTS_TAG).sink_to(build_alerts_sink(cfg)).name("alerts-sink")
+    scores = (
+        tagged.filter(lambda t: t[0] == KIND_SCORE)
+        .map(lambda t: t[1], output_type=Types.STRING())
+    )
+    alerts = (
+        tagged.filter(lambda t: t[0] == KIND_ALERT)
+        .map(lambda t: t[1], output_type=Types.STRING())
+    )
+
+    scores.sink_to(build_scores_sink(cfg)).name("scores-sink")
+    alerts.sink_to(build_alerts_sink(cfg)).name("alerts-sink")
 
     env.execute("intraday-anomalies")
 

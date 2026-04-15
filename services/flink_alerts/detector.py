@@ -3,10 +3,10 @@
 Flink runtime contract
 ----------------------
 - Input: JSON string (the raw ``intraday-data`` Kafka value).
-- Main output: JSON string for ``scores.intraday`` — one record per rule
-  per bar, emitted once the rolling window is warm.
-- Side output (tag ``alerts``): JSON string for ``alerts.intraday`` —
-  emitted only when a rule breaches its threshold.
+- Output: tuple ``(kind, json_str)`` where ``kind`` is ``"score"`` or
+  ``"alert"``. The job splits these into two Kafka sinks downstream.
+- Scores are emitted on every successful rule evaluation; alerts are
+  emitted only when the rule breaches its threshold.
 
 Per-ticker state
 ----------------
@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 from typing import Any
 
 from pyflink.common import Types
-from pyflink.datastream import KeyedProcessFunction, OutputTag
+from pyflink.datastream import KeyedProcessFunction
 from pyflink.datastream.state import ListStateDescriptor, ValueStateDescriptor
 
 from services.alerts.schema import (
@@ -42,7 +42,8 @@ from services.flink_alerts.rules import (
 )
 from services.flink_alerts.sinks import encode_payload
 
-ALERTS_TAG = OutputTag("alerts", Types.STRING())
+KIND_SCORE = "score"
+KIND_ALERT = "alert"
 
 log = logging.getLogger("flink_alerts.detector")
 
@@ -72,11 +73,10 @@ def _safe_float(raw: Any) -> float | None:
 
 
 class AnomalyDetector(KeyedProcessFunction):
-    """Per-ticker stateful detector; yields scores (main) + alerts (side-output).
+    """Per-ticker stateful detector; yields ``(kind, json_str)`` tuples.
 
-    The boundary sanitation (``_parse_dt`` / ``_safe_float``) ensures the pure
-    rule functions never see nan/inf/None. Downstream functions can trust
-    their inputs.
+    Boundary sanitation (``_parse_dt`` / ``_safe_float``) ensures the pure
+    rule functions never see nan/inf/None.
     """
 
     def __init__(self, cfg: FlinkAlertsConfig) -> None:
@@ -138,7 +138,7 @@ class AnomalyDetector(KeyedProcessFunction):
                     "value": gap, "abs_value": abs(gap),
                     "context": {"session_open": open_, "prev_session_close": prev_close},
                 }
-                yield encode_payload(score)
+                yield (KIND_SCORE, encode_payload(score))
                 if abs(gap) > self.cfg.gap_threshold_pct:
                     severity = "critical" if abs(gap) > self.cfg.gap_critical_threshold_pct else "warn"
                     alert = {
@@ -147,7 +147,7 @@ class AnomalyDetector(KeyedProcessFunction):
                         "severity": severity,
                         "context": {"session_open": open_, "prev_session_close": prev_close},
                     }
-                    ctx.output(ALERTS_TAG, encode_payload(alert))
+                    yield (KIND_ALERT, encode_payload(alert))
         self._session_date.update(session)
 
         # --- Return z-score.
@@ -165,7 +165,7 @@ class AnomalyDetector(KeyedProcessFunction):
                     "context": {"close": close, "log_return": log_return,
                                 "window_n": len(window)},
                 }
-                yield encode_payload(score)
+                yield (KIND_SCORE, encode_payload(score))
                 if abs(z) > self.cfg.z_threshold:
                     alert = {
                         "ticker": ticker, "ts": ts_iso, "rule": RULE_RETURN_ZSCORE,
@@ -174,7 +174,7 @@ class AnomalyDetector(KeyedProcessFunction):
                         "context": {"close": close, "log_return": log_return,
                                     "window_n": len(window)},
                     }
-                    ctx.output(ALERTS_TAG, encode_payload(alert))
+                    yield (KIND_ALERT, encode_payload(alert))
             window.append(log_return)
             if len(window) > self.cfg.rolling_window_n:
                 window = window[-self.cfg.rolling_window_n:]
@@ -193,7 +193,7 @@ class AnomalyDetector(KeyedProcessFunction):
                     "value": ratio, "abs_value": ratio,
                     "context": {"volume": volume, "window_n": len(window_v)},
                 }
-                yield encode_payload(score)
+                yield (KIND_SCORE, encode_payload(score))
                 if ratio > self.cfg.volume_spike_k:
                     alert = {
                         "ticker": ticker, "ts": ts_iso, "rule": RULE_VOLUME_SPIKE,
@@ -201,7 +201,7 @@ class AnomalyDetector(KeyedProcessFunction):
                         "severity": "warn",
                         "context": {"volume": volume, "window_n": len(window_v)},
                     }
-                    ctx.output(ALERTS_TAG, encode_payload(alert))
+                    yield (KIND_ALERT, encode_payload(alert))
             window_v.append(volume)
             if len(window_v) > self.cfg.rolling_window_n:
                 window_v = window_v[-self.cfg.rolling_window_n:]
