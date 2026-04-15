@@ -29,4 +29,9 @@ RUN pip install --no-cache-dir --upgrade pip \
 COPY services /opt/job/services
 ENV PYTHONPATH=/opt/job
 
+# Pre-create the checkpoint directory with the right owner so the named
+# volume mount inherits these permissions on first attach.
+RUN mkdir -p /tmp/flink-checkpoints \
+ && chown -R flink:flink /tmp/flink-checkpoints
+
 USER flink
