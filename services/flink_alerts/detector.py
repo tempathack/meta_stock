@@ -140,7 +140,7 @@ class AnomalyDetector(KeyedProcessFunction):
                 }
                 yield encode_payload(score)
                 if abs(gap) > self.cfg.gap_threshold_pct:
-                    severity = "critical" if abs(gap) > 0.05 else "warn"
+                    severity = "critical" if abs(gap) > self.cfg.gap_critical_threshold_pct else "warn"
                     alert = {
                         "ticker": ticker, "ts": ts_iso, "rule": RULE_GAP,
                         "value": gap, "threshold": self.cfg.gap_threshold_pct,

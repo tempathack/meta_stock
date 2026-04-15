@@ -26,5 +26,6 @@ class FlinkAlertsConfig(BaseSettings):
     z_threshold: float = 3.0
     volume_spike_k: float = 3.0
     gap_threshold_pct: float = 0.02
+    gap_critical_threshold_pct: float = 0.05
 
     model_config = SettingsConfigDict(env_prefix="FLINK_ALERTS_", extra="ignore")
