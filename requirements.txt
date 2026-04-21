@@ -20,3 +20,11 @@ joblib>=1.3
 cloudpickle>=3.0
 pmdarima>=2.0
 numba>=0.59
+
+# --- API service (FastAPI + Strawberry GraphQL) ---
+fastapi>=0.110
+uvicorn[standard]>=0.27
+strawberry-graphql[fastapi]>=0.220
+asyncpg>=0.29
+aiokafka>=0.10
+websockets>=12.0

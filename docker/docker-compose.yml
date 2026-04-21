@@ -162,6 +162,36 @@ services:
       bash -c "pip install --no-cache-dir -r requirements.txt &&
                python -m services.consumer.run alerts"
 
+  api:
+    build:
+      context: ..
+      dockerfile: services/api/Dockerfile
+    image: stock-api:latest
+    container_name: stock-api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      API_POSTGRES_DSN: postgresql://stock:stock@postgres:5432/stock
+      API_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      API_KAFKA_GROUP_ID: api-live-subscriptions
+      API_INTRADAY_TOPIC: intraday-data
+      API_ALERTS_TOPIC: alerts.intraday
+      API_SCORES_TOPIC: scores.intraday
+      API_MAX_PAGE_SIZE: "1000"
+      API_GRAPHIQL: "true"
+      LOG_LEVEL: INFO
+    healthcheck:
+      test: ["CMD-SHELL", "python -c 'import urllib.request,sys; sys.exit(0 if urllib.request.urlopen(\"http://localhost:8080/healthz\", timeout=3).status == 200 else 1)'"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
   scores-consumer:
     image: python:3.11-slim
     container_name: stock-scores-consumer
