@@ -1,15 +1,13 @@
 import { Alert, Box, Button, Flex, HStack, Spinner, Stack, Text } from "@chakra-ui/react";
 import { useSelectionStore } from "../../lib/stores/selection";
-import { ChartModeToggle } from "./ChartModeToggle";
 import { LastUpdate } from "./LastUpdate";
-import { LightweightChart } from "./LightweightChart";
+import { LineChart } from "./LineChart";
 import { TaPicker } from "./TaPicker";
 import { TickerSelect } from "./TickerSelect";
 import { useLiveBars } from "./useLiveBars";
 
 export function ChartPanel({ universe }: { universe: string[] }) {
   const selectedTicker = useSelectionStore((s) => s.selectedTicker);
-  const chartMode = useSelectionStore((s) => s.chartMode);
   const taSelection = useSelectionStore((s) => s.taSelection);
   const { bars, fetching, error, lastEventTs, refetchBackfill } = useLiveBars(selectedTicker);
 
@@ -17,7 +15,6 @@ export function ChartPanel({ universe }: { universe: string[] }) {
     <Stack h="100%" gap={2} p={3} minH={0}>
       <HStack gap={3} flexWrap="wrap">
         <TickerSelect universe={universe} />
-        <ChartModeToggle />
         <Box flex="1" />
         <LastUpdate ts={lastEventTs} />
       </HStack>
@@ -44,7 +41,7 @@ export function ChartPanel({ universe }: { universe: string[] }) {
             <Text fontSize="sm" color="fg.muted">Live updates will appear here when they arrive.</Text>
           </Flex>
         ) : (
-          <LightweightChart bars={bars} mode={chartMode} taKeys={taSelection} />
+          <LineChart bars={bars} taKeys={taSelection} />
         )}
       </Box>
     </Stack>
