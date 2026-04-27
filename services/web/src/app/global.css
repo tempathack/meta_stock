@@ -2,3 +2,15 @@
   0%, 100% { opacity: 1; }
   50% { opacity: 0.4; }
 }
+
+/* Lock dark mode at the document level so the page renders dark on first
+   paint, before any React render. Chakra v3's CSS-var system reads from
+   the .dark class on <html>; these rules backstop it for non-Chakra DOM. */
+html.dark, html[data-theme="dark"] {
+  background-color: #0b0e14;
+  color: #e6edf3;
+  color-scheme: dark;
+}
+html.dark body, html[data-theme="dark"] body {
+  background-color: #0b0e14;
+}
