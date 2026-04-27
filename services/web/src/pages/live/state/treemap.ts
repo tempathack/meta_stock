@@ -30,11 +30,15 @@ export function initialTreemapState(): TreemapState {
 }
 
 function utcDayKey(iso: string): string {
-  return iso.slice(0, 10);
+  // Normalize to UTC before slicing so a non-Z input (e.g. "...-05:00") still
+  // buckets into the correct UTC session day. NaN inputs return "Invalid Date"
+  // which the slice below handles deterministically.
+  return new Date(iso).toISOString().slice(0, 10);
 }
 
 export function applyBar(state: TreemapState, bar: StreamBar): TreemapState {
   if (bar.close == null || bar.open == null || bar.volume == null) return state;
+  if (bar.open === 0) return state;
   const tsMs = Date.parse(bar.ts);
   const day = utcDayKey(bar.ts);
   const existing = state.get(bar.ticker);

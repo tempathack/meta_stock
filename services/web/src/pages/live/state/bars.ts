@@ -12,7 +12,12 @@ export interface ChartBar {
 /**
  * Merge two ChartBar arrays using ts as the dedup key.
  *
- * Incoming bars win on collision (same ts).
+ * Incoming wins on collision via FULL-ROW replacement (not shallow merge).
+ * Callers MUST ship the complete TA payload in incoming bars — the API
+ * subscription resolver does this; every streamed IntradayBar carries the
+ * full ta map. A shallow `{...existing, ...incoming}` is intentionally NOT
+ * used because it would mask producer bugs that drop fields.
+ *
  * Returns a new array sorted ascending by ts.
  */
 export function mergeBars(existing: ChartBar[], incoming: ChartBar[]): ChartBar[] {
