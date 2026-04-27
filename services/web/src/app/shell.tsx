@@ -1,5 +1,6 @@
 import { Box, Flex, Heading, HStack } from "@chakra-ui/react";
 import type { ReactNode } from "react";
+import { ConnectionPill } from "../pages/live/ConnectionPill";
 
 export function Shell({ children }: { children: ReactNode }) {
   return (
@@ -16,7 +17,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <Heading size="md">stock-platform</Heading>
           <Box as="nav" color="fg.muted">Live Data</Box>
         </HStack>
-        <Box id="connection-pill-slot" />
+        <ConnectionPill />
       </Flex>
       <Box flex="1" overflow="hidden">
         {children}
