@@ -1,18 +1,28 @@
 import { Box, Flex, Spinner, Text } from "@chakra-ui/react";
 import { hierarchy, treemap, treemapSquarify } from "d3-hierarchy";
 import { ParentSize } from "@visx/responsive";
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { pctChangeColor, readableTextColor } from "./util/colorScale";
 import type { Tile } from "./state/treemap";
 
 const STALE_MS = 60_000;
+const STALE_TICK_MS = 5_000;
 
 interface Props {
   tiles: Tile[];
   lastEventTs: number | null;
 }
 
-export function Treemap({ tiles, lastEventTs }: Props) {
+export function Treemap({ tiles, lastEventTs: _lastEventTs }: Props) {
+  // Wall-clock tick so tiles dim after STALE_MS even during quiet periods,
+  // independent of universe event activity (spec §9 mandates Date.now()-based
+  // staleness, not lastEventTs-based). Re-renders fire every STALE_TICK_MS.
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), STALE_TICK_MS);
+    return () => clearInterval(t);
+  }, []);
+
   if (tiles.length === 0) {
     return (
       <Flex h="100%" align="center" justify="center" gap={3}>
@@ -26,12 +36,7 @@ export function Treemap({ tiles, lastEventTs }: Props) {
       <ParentSize>
         {({ width, height }) =>
           width > 0 && height > 0 ? (
-            <TreemapSvg
-              tiles={tiles}
-              width={width}
-              height={height}
-              now={lastEventTs ?? Date.now()}
-            />
+            <TreemapSvg tiles={tiles} width={width} height={height} now={now} />
           ) : null
         }
       </ParentSize>

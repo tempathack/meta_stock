@@ -1,8 +1,7 @@
 import type { TypedDocumentNode } from "urql";
 import { useEffect, useRef, useState } from "react";
-import { useQuery, useSubscription } from "urql";
+import { useQuery } from "urql";
 import {
-  ScoreStreamSubscription,
   TopGapQuery,
   TopReturnZscoreQuery,
   TopVolumeSpikeQuery,
@@ -13,6 +12,7 @@ import {
   seedLeaderboard,
   type LeaderboardRow,
 } from "./state/leaderboard";
+import { useScoreStream } from "./useScoreStream";
 
 export type LeaderboardRule = "return_zscore" | "volume_spike" | "gap";
 
@@ -49,23 +49,18 @@ export function useLeaderboard(rule: LeaderboardRule): UseLeaderboardResult {
     setLastEventTs(Date.now());
   }, [data, cfg.resultKey]);
 
-  const [{ data: live }] = useSubscription<{
-    scoreStream: LeaderboardRow & { rule: string };
-  }>(
-    {
-      query: ScoreStreamSubscription,
-      variables: { tickers: null, rules: [rule] },
-    },
-    (_prev, next) => next,
-  );
-
+  // Read from the shared scoreStream subscription mounted by <Leaderboards>.
+  // Spec §4.3: one subscription per page, fanned out to three panels.
+  const liveMsg = useScoreStream(rule);
+  const lastAppliedRef = useRef<typeof liveMsg>(null);
   useEffect(() => {
-    const msg = live?.scoreStream;
-    if (!msg) return;
-    if (msg.rule !== rule) return;
-    setRows((prev) => applyScore(prev, msg, TOP_N));
+    if (!liveMsg) return;
+    if (liveMsg === lastAppliedRef.current) return;
+    lastAppliedRef.current = liveMsg;
+    if (liveMsg.rule !== rule) return;
+    setRows((prev) => applyScore(prev, liveMsg, TOP_N));
     setLastEventTs(Date.now());
-  }, [live, rule]);
+  }, [liveMsg, rule]);
 
   // Spec §4.4: on reconnect (reconnecting → live), re-run the seed query so
   // the leaderboard re-seeds whatever scores landed during the outage.
