@@ -1,6 +1,7 @@
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { Providers } from "./app/providers";
+import { AppRouter } from "./app/router";
 
 const rootElement = document.getElementById("root");
 if (!rootElement) throw new Error("Missing #root element");
@@ -8,7 +9,7 @@ if (!rootElement) throw new Error("Missing #root element");
 ReactDOM.createRoot(rootElement).render(
   <React.StrictMode>
     <Providers>
-      <h1 style={{ padding: 24, fontFamily: "system-ui" }}>stock-platform-web</h1>
+      <AppRouter />
     </Providers>
   </React.StrictMode>,
 );
