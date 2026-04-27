@@ -162,6 +162,26 @@ services:
       bash -c "pip install --no-cache-dir -r requirements.txt &&
                python -m services.consumer.run alerts"
 
+  intraday-consumer:
+    image: python:3.11-slim
+    container_name: stock-intraday-consumer
+    restart: unless-stopped
+    depends_on:
+      kafka:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+    working_dir: /app
+    volumes:
+      - ..:/app:ro
+    environment:
+      INTRADAY_CONSUMER_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INTRADAY_CONSUMER_POSTGRES_DSN: postgresql://stock:stock@postgres:5432/stock
+      LOG_LEVEL: INFO
+    command: >
+      bash -c "pip install --no-cache-dir -r requirements.txt &&
+               python -m services.consumer.run intraday"
+
   api:
     build:
       context: ..
