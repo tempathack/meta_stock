@@ -1,6 +1,7 @@
 import {
   Client,
   cacheExchange,
+  errorExchange,
   fetchExchange,
   subscriptionExchange,
 } from "urql";
@@ -45,6 +46,30 @@ export function createGqlClient(): Client {
   return new Client({
     url: httpUrl,
     exchanges: [
+      // Spec §10: log all GraphQL/network errors with structured fields.
+      errorExchange({
+        onError: (error, operation) => {
+          const op =
+            operation.kind === "subscription"
+              ? "subscription"
+              : operation.kind === "mutation"
+                ? "mutation"
+                : "query";
+          // operation.query.definitions[0] is the operation definition; pull
+          // the user-given operation name when present, else "anonymous".
+          const def = operation.query.definitions[0];
+          const name =
+            def && def.kind === "OperationDefinition" && def.name
+              ? def.name.value
+              : "anonymous";
+          console.error("[urql]", {
+            op,
+            name,
+            networkError: error.networkError?.message,
+            graphQLErrors: error.graphQLErrors.map((e) => e.message),
+          });
+        },
+      }),
       cacheExchange,
       fetchExchange,
       subscriptionExchange({
