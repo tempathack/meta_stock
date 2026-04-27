@@ -212,6 +212,45 @@ services:
       timeout: 5s
       retries: 10
 
+  web:
+    build:
+      context: ../services/web
+      dockerfile: Dockerfile
+      args:
+        VITE_GRAPHQL_HTTP_URL: /graphql
+        VITE_GRAPHQL_WS_URL: /graphql
+    image: stock-web:latest
+    container_name: stock-web
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "5173:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/ >/dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  web-dev:
+    profiles: ["dev"]
+    image: node:20-alpine
+    container_name: stock-web-dev
+    working_dir: /app
+    command: sh -c "npm ci && npm run dev"
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      VITE_GRAPHQL_HTTP_URL: http://localhost:8080/graphql
+      VITE_GRAPHQL_WS_URL: ws://localhost:8080/graphql
+    ports:
+      - "5174:5173"
+    volumes:
+      - ../services/web:/app
+      - web_node_modules:/app/node_modules
+
   scores-consumer:
     image: python:3.11-slim
     container_name: stock-scores-consumer
@@ -237,3 +276,4 @@ volumes:
   kafkadata:                                   # Kafka log segments — same lifecycle
   cloudbeaver:                                 # CloudBeaver workspace (admin user, saved connections)
   flink-state:                                 # Flink RocksDB state backend + filesystem checkpoint storage
+  web_node_modules:                            # node_modules cache for web-dev HMR container
