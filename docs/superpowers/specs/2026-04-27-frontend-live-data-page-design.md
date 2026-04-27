@@ -308,8 +308,8 @@ web:
   build: ./services/web
   ports: ["5173:80"]
   environment:
-    VITE_GRAPHQL_HTTP_URL: http://api:8000/graphql
-    VITE_GRAPHQL_WS_URL: ws://api:8000/graphql
+    VITE_GRAPHQL_HTTP_URL: http://api:8080/graphql
+    VITE_GRAPHQL_WS_URL: ws://api:8080/graphql
   depends_on: [api]
 ```
 
