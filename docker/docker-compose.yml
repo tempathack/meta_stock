@@ -182,6 +182,29 @@ services:
       bash -c "pip install --no-cache-dir -r requirements.txt &&
                python -m services.consumer.run intraday"
 
+  intraday-producer:
+    # Periodically fetches yfinance 1m bars and publishes to Kafka so the
+    # frontend's intradayBarStream subscription has a continuous data source.
+    # Reuses the api image (already has yfinance + services package).
+    image: stock-api:latest
+    container_name: stock-intraday-producer
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      INTRADAY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      INTRADAY_PERIOD: "1d"
+      INTRADAY_INTERVAL: "1m"
+      INTRADAY_TICKERS: '["AAPL","MSFT","GOOGL","GOOG","AMZN","NVDA","META","TSLA","JPM","V","MA","HD","DIS","NFLX","SPY","QQQ","BAC","WFC","KO","PEP"]'
+      INTRADAY_PRODUCE_INTERVAL_SEC: "60"
+      LOG_LEVEL: INFO
+    command: >
+      bash -c "while true; do
+                 python -m services.ingestion.run intraday || echo 'producer run failed';
+                 sleep $${INTRADAY_PRODUCE_INTERVAL_SEC};
+               done"
+
   api:
     build:
       context: ..
