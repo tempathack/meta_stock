@@ -1,0 +1,25 @@
+export interface ChartBar {
+  ticker: string;
+  ts: string;
+  open: number | null;
+  high: number | null;
+  low: number | null;
+  close: number | null;
+  volume: number | null;
+  ta: Record<string, number | null>;
+}
+
+/**
+ * Merge two ChartBar arrays using ts as the dedup key.
+ *
+ * Incoming bars win on collision (same ts).
+ * Returns a new array sorted ascending by ts.
+ */
+export function mergeBars(existing: ChartBar[], incoming: ChartBar[]): ChartBar[] {
+  const map = new Map<string, ChartBar>();
+  for (const b of existing) map.set(b.ts, b);
+  for (const b of incoming) map.set(b.ts, b);
+  return Array.from(map.values()).sort((a, b) =>
+    a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0,
+  );
+}
