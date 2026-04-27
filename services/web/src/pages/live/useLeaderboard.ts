@@ -1,5 +1,5 @@
 import type { TypedDocumentNode } from "urql";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useSubscription } from "urql";
 import {
   ScoreStreamSubscription,
@@ -7,6 +7,7 @@ import {
   TopReturnZscoreQuery,
   TopVolumeSpikeQuery,
 } from "../../lib/gql/operations";
+import { useConnectionStore } from "../../lib/stores/connection";
 import {
   applyScore,
   seedLeaderboard,
@@ -66,10 +67,22 @@ export function useLeaderboard(rule: LeaderboardRule): UseLeaderboardResult {
     setLastEventTs(Date.now());
   }, [live, rule]);
 
+  // Spec §4.4: on reconnect (reconnecting → live), re-run the seed query so
+  // the leaderboard re-seeds whatever scores landed during the outage.
+  const status = useConnectionStore((s) => s.status);
+  const prevStatusRef = useRef(status);
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    prevStatusRef.current = status;
+    if (prev === "reconnecting" && status === "live") {
+      refetch({ requestPolicy: "network-only" });
+    }
+  }, [status, refetch]);
+
   return {
     rows,
     fetching,
-    ...(error !== undefined && { error: error as unknown as Error }),
+    ...(error !== undefined && { error: error as Error }),
     lastEventTs,
     refetchSeed: () => refetch({ requestPolicy: "network-only" }),
   };
