@@ -9,6 +9,7 @@ import yfinance as yf
 from pydantic_settings import SettingsConfigDict
 
 from services.ingestion.base import BaseIngestion, IngestionConfig
+from services.common.tickers import SP500_TICKERS
 from services.ingestion.preprocessing import PreprocessingMixin
 from services.ingestion.ta_features import TAFeaturesMixin
 from services.ingestion.yf_common import frames_to_records, yfinance_to_frames
@@ -18,7 +19,9 @@ class IntradayConfig(IngestionConfig):
     source_name: str = "intraday"
     kafka_topic: str = "intraday-data"
 
-    tickers: list[str]
+    # Defaults to the canonical S&P 500 list from services.common.tickers.
+    # Override via INTRADAY_TICKERS env var for ad-hoc subsets.
+    tickers: list[str] = list(SP500_TICKERS)
     period: str = "1d"
     interval: str = "1m"
 

@@ -196,7 +196,8 @@ services:
       INTRADAY_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       INTRADAY_PERIOD: "1d"
       INTRADAY_INTERVAL: "1m"
-      INTRADAY_TICKERS: '["AAPL","MSFT","GOOGL","GOOG","AMZN","NVDA","META","TSLA","JPM","V","MA","HD","DIS","NFLX","SPY","QQQ","BAC","WFC","KO","PEP"]'
+      # Tickers default to services.common.tickers.SP500_TICKERS (502 names).
+      # Override here only if you want a smaller subset for local testing.
       INTRADAY_PRODUCE_INTERVAL_SEC: "60"
       LOG_LEVEL: INFO
     command: >

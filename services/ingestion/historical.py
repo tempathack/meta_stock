@@ -14,6 +14,7 @@ import yfinance as yf
 from pydantic import model_validator
 from pydantic_settings import SettingsConfigDict
 
+from services.common.tickers import SP500_TICKERS
 from services.ingestion.base import BaseIngestion, IngestionConfig
 from services.ingestion.daterange import resolve_range
 from services.ingestion.preprocessing import PreprocessingMixin
@@ -25,7 +26,9 @@ class HistoricalConfig(IngestionConfig):
     source_name: str = "historical"
     kafka_topic: str = "historical-data"
 
-    tickers: list[str]
+    # Defaults to the canonical S&P 500 list from services.common.tickers.
+    # Override via HISTORICAL_TICKERS env var for ad-hoc subsets.
+    tickers: list[str] = list(SP500_TICKERS)
     lookback_days: int | None = None
     start_date: date | None = None
     end_date: date | None = None
