@@ -55,6 +55,16 @@ def frames_to_records(frames: dict[str, pd.DataFrame]) -> list[dict[str, Any]]:
         if df.empty:
             continue
         flat = df.reset_index()
+        # Normalize the post-reset timestamp column to "Datetime" — this is
+        # the contract every downstream consumer (intraday-consumer, api
+        # subscription resolver) keys off. yfinance's recent versions return
+        # an unnamed DatetimeIndex which reset_index() emits as "index";
+        # older releases emitted "Datetime" or "Date" directly. Coerce all
+        # variants into the same canonical name.
+        for legacy in ("index", "Date"):
+            if legacy in flat.columns and "Datetime" not in flat.columns:
+                flat = flat.rename(columns={legacy: "Datetime"})
+                break
         flat["ticker"] = ticker
         records.extend(flat.to_dict(orient="records"))
     return records
