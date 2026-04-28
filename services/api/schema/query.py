@@ -41,6 +41,15 @@ def _ctx(info: Info) -> tuple[Any, APIConfig]:
 
 @strawberry.type
 class Query:
+    # ---------- universe ----------
+    @strawberry.field
+    def available_tickers(self) -> list[str]:
+        """Canonical S&P 500 universe — single source of truth lives in
+        services/common/tickers.py. Frontend queries this so the ticker
+        dropdown reflects the same set the producer ingests from."""
+        from services.common.tickers import SP500_TICKERS
+        return list(SP500_TICKERS)
+
     # ---------- market data ----------
     @strawberry.field
     async def intraday_bars(

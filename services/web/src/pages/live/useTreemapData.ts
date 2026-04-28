@@ -11,6 +11,7 @@ import {
 } from "./state/treemap";
 
 const COALESCE_MS = 250;
+const TREEMAP_TOP_N = 50;
 
 export function useTreemapData(): { tiles: Tile[]; lastEventTs: number | null } {
   const [tiles, setTiles] = useState<Tile[]>([]);
@@ -43,7 +44,11 @@ export function useTreemapData(): { tiles: Tile[]; lastEventTs: number | null } 
           stateRef.current = applyBar(stateRef.current, b);
         }
         pendingRef.current = [];
-        setTiles(toTiles(stateRef.current));
+        // Cap to the top-N by dollar volume so the treemap stays readable
+        // when the universe is the full S&P 500.
+        const allTiles = toTiles(stateRef.current);
+        allTiles.sort((a, b) => b.dollarVolumeSession - a.dollarVolumeSession);
+        setTiles(allTiles.slice(0, TREEMAP_TOP_N));
         setLastEventTs(Date.now());
         timerRef.current = null;
       }, COALESCE_MS);

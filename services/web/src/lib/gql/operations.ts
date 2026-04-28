@@ -1,5 +1,11 @@
 import { gql } from "urql";
 
+export const AvailableTickersQuery = gql`
+  query AvailableTickers {
+    availableTickers
+  }
+`;
+
 export const IntradayBarsQuery = gql`
   query IntradayBars($tickers: [String!], $frm: DateTime, $to: DateTime, $limit: Int!, $offset: Int!) {
     intradayBars(tickers: $tickers, frm: $frm, to: $to, limit: $limit, offset: $offset) {
