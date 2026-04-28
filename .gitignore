@@ -108,3 +108,6 @@ cb-result.png
 
 # --- Training artifacts (models, Optuna studies) ---
 artifacts/
+
+# verification screenshots in repo root (move keepers under docs/screenshots/)
+live-page-*.png
